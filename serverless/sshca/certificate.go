@@ -1,6 +1,7 @@
 package sshca
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -197,10 +198,13 @@ func validateKMSAuthToken(token, username string) error {
 
 // GenerateCertificate main function to get user of host cert
 func GenerateCertificate(req *CertificateRequest) (string, error) {
+	return GenerateCertificateWithContext(context.Background(), req)
+}
+
+// GenerateCertificateWithContext is GenerateCertificate bound to the invocation context.
+func GenerateCertificateWithContext(ctx context.Context, req *CertificateRequest) (string, error) {
 	var (
 		err        error
-		certData   []byte
-		passphrase []byte
 		validUntil time.Duration
 	)
 
@@ -217,41 +221,27 @@ func GenerateCertificate(req *CertificateRequest) (string, error) {
 		Dur("valid until", validUntil).
 		Msg("Get TTL information for certificate")
 
-	certData, err = getCAFromStorage()
-	if err != nil {
+	if err = validateCAConfig(); err != nil {
 		log.Error().
 			Err(err).
-			Str("filepath", viper.GetString("ca.path")).
-			Msg("Error to read CA file")
-		return "", fmt.Errorf("Error to read CA file from storage: %w", err)
+			Msg("Invalid CA configuration")
+		return "", err
 	}
 
-	passphrase, err = getCAPassphrase()
-	if err != nil {
-		log.Error().
-			Err(err).
-			Str("encryption", viper.GetString("ca.passphrase.encryption")).
-			Msg("Error to decrypt passphrase for CA key")
-
-		return "", fmt.Errorf("Error to decrypt passphrase for CA key: %w", err)
-	}
-
+	// Authenticate before the CA is loaded or contacted.
 	if req.CertType != utils.HostCertType && viper.IsSet("kmsauth.key_id") && viper.IsSet("kmsauth.service_id") && viper.IsSet("kmsauth.region") {
 		if len(req.KMSAuthToken) == 0 {
 			return "", fmt.Errorf("Need to provide KMSAuth token to get certificate")
 		}
-		err = validateKMSAuthToken(req.KMSAuthToken, req.Username)
-		if err != nil {
+
+		if err = validateKMSAuthToken(req.KMSAuthToken, req.Username); err != nil {
 			return "", fmt.Errorf("Error to validate kmsauth token: %w", err)
 		}
 	}
 
-	certSigner, err := signer.New(certData, passphrase)
+	certSigner, err := newCASigner(ctx)
 	if err != nil {
-		log.Error().
-			Err(err).
-			Msg("Error to parse CA key")
-		return "", fmt.Errorf("Error to parse CA key: %w", err)
+		return "", err
 	}
 
 	cert, err := certSigner.SignKey(&signer.SignRequest{
@@ -269,4 +259,94 @@ func GenerateCertificate(req *CertificateRequest) (string, error) {
 	}
 
 	return cert, nil
+}
+
+func usesKMSCA() bool {
+	return strings.EqualFold(viper.GetString("ca.storage"), "aws_kms")
+}
+
+// validateCAConfig rejects configuration that mixes the KMS and file backends,
+// so a typo cannot silently select the wrong CA.
+func validateCAConfig() error {
+	configured := viper.IsSet("ca.kms")
+	// AutomaticEnv does not expose environment-only children through the parent.
+	for _, key := range []string{"ca.kms.key_id", "ca.kms.region", "ca.kms.profile"} {
+		configured = configured || viper.IsSet(key)
+	}
+	if configured && !usesKMSCA() {
+		return fmt.Errorf("ca.kms requires ca.storage=aws_kms")
+	}
+	if usesKMSCA() && strings.TrimSpace(viper.GetString("ca.kms.key_id")) == "" {
+		return fmt.Errorf("ca.kms.key_id is required")
+	}
+	return nil
+}
+
+// newCASigner builds the signer for the configured ca.storage backend.
+func newCASigner(ctx context.Context) (*signer.KeySigner, error) {
+	if usesKMSCA() {
+		return newKMSCASigner(ctx)
+	}
+	return newFileCASigner()
+}
+
+func newFileCASigner() (*signer.KeySigner, error) {
+	certData, err := getCAFromStorage()
+	if err != nil {
+		log.Error().
+			Err(err).
+			Str("filepath", viper.GetString("ca.path")).
+			Msg("Error to read CA file")
+		return nil, fmt.Errorf("Error to read CA file from storage: %w", err)
+	}
+
+	passphrase, err := getCAPassphrase()
+	if err != nil {
+		log.Error().
+			Err(err).
+			Str("encryption", viper.GetString("ca.passphrase.encryption")).
+			Msg("Error to decrypt passphrase for CA key")
+
+		return nil, fmt.Errorf("Error to decrypt passphrase for CA key: %w", err)
+	}
+
+	certSigner, err := signer.New(certData, passphrase)
+	if err != nil {
+		log.Error().
+			Err(err).
+			Msg("Error to parse CA key")
+		return nil, fmt.Errorf("Error to parse CA key: %w", err)
+	}
+	return certSigner, nil
+}
+
+func newKMSCASigner(ctx context.Context) (*signer.KeySigner, error) {
+	var (
+		profile string
+		region  string
+	)
+
+	if viper.IsSet("ca.kms.profile") {
+		profile = viper.GetString("ca.kms.profile")
+	}
+	if viper.IsSet("ca.kms.region") {
+		region = viper.GetString("ca.kms.region")
+	}
+	awsclient, err := awscloud.NewWithContext(ctx, profile)
+	if err != nil {
+		log.Error().
+			Err(err).
+			Msg("Error to init aws client for KMS CA")
+		return nil, fmt.Errorf("Error to init aws client for KMS CA: %w", err)
+	}
+
+	certSigner, err := signer.NewKMS(ctx, awsclient.KmsClient(region).Client, viper.GetString("ca.kms.key_id"))
+	if err != nil {
+		log.Error().
+			Err(err).
+			Str("key_id", viper.GetString("ca.kms.key_id")).
+			Msg("Error to initialize KMS CA")
+		return nil, fmt.Errorf("Error to initialize KMS CA: %w", err)
+	}
+	return certSigner, nil
 }

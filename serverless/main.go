@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"github.com/aws/aws-lambda-go/lambda"
 	"github.com/certonid/certonid/proto"
 	"github.com/certonid/certonid/serverless/config"
@@ -13,13 +14,13 @@ func init() {
 }
 
 // LambdaHandler used to handle lambda call
-func LambdaHandler(event proto.AwsSignEvent) (proto.AwsSignResponse, error) {
+func LambdaHandler(ctx context.Context, event proto.AwsSignEvent) (proto.AwsSignResponse, error) {
 	var (
 		err  error
 		cert string
 	)
 
-	cert, err = sshca.GenerateCertificate(&sshca.CertificateRequest{
+	cert, err = sshca.GenerateCertificateWithContext(ctx, &sshca.CertificateRequest{
 		CertType:     event.CertType,
 		Key:          event.Key,
 		Username:     event.Username,
