@@ -257,7 +257,13 @@ func New(pemBytes, passPhrase []byte) (*KeySigner, error) {
 	if err != nil {
 		return nil, fmt.Errorf("Error parse private key: %w", err)
 	}
-	return &KeySigner{
-		ca: key,
-	}, nil
+	return NewFromSigner(key)
+}
+
+// NewFromSigner constructs a CA from an external SSH signer.
+func NewFromSigner(ca ssh.Signer) (*KeySigner, error) {
+	if ca == nil {
+		return nil, errors.New("CA signer is required")
+	}
+	return &KeySigner{ca: ca}, nil
 }

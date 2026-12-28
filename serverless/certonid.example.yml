@@ -1,3 +1,12 @@
+# For a non-exportable RSA KMS CA, replace the ca block with:
+# ca:
+#   storage: aws_kms
+#   kms:
+#     region: us-east-2
+#     key_id: arn:aws:kms:us-east-2:123456789012:key/EXAMPLE
+# key_id is required. region/profile can use normal AWS SDK defaults.
+# File/passphrase settings are unused in this mode. See docs/aws-kms-ca.md.
+
 ca:
   storage: file
   path: ca.pem

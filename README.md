@@ -27,6 +27,8 @@ brew install certonid
 
 [All information published at Wiki page](https://github.com/certonid/certonid/wiki)
 
+[AWS KMS signing backend](docs/aws-kms-ca.md)
+
 ## Articles
 
  - [[English] Certonid — the SSH Certificate Authority Deployed on AWS Lambda](https://mailtrap.io/blog/certonid/)
