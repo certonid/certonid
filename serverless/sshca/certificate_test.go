@@ -2,7 +2,10 @@ package sshca
 
 import (
 	"context"
+	"crypto"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -192,4 +195,73 @@ func TestKMSBackendKeepsConditionalKMSAuth(t *testing.T) {
 	parsed, _, _, _, err = ssh.ParseAuthorizedKey([]byte(certText))
 	require.NoError(t, err)
 	assert.Equal(t, uint32(ssh.HostCert), parsed.(*ssh.Certificate).CertType)
+}
+
+// An ECDSA KMS key works as CA end to end, with and without KMSAuth.
+func TestKMSBackendWithECDSAKey(t *testing.T) {
+	tests := []struct {
+		name      string
+		curve     elliptic.Curve
+		keySpec   string
+		algorithm string
+		hash      crypto.Hash
+		format    string
+	}{
+		{"P-256", elliptic.P256(), "ECC_NIST_P256", "ECDSA_SHA_256", crypto.SHA256, ssh.KeyAlgoECDSA256},
+		{"P-384", elliptic.P384(), "ECC_NIST_P384", "ECDSA_SHA_384", crypto.SHA384, ssh.KeyAlgoECDSA384},
+		{"P-521", elliptic.P521(), "ECC_NIST_P521", "ECDSA_SHA_512", crypto.SHA512, ssh.KeyAlgoECDSA521},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resetConfig(t)
+			caKey, err := ecdsa.GenerateKey(tt.curve, rand.Reader)
+			require.NoError(t, err)
+			client := useKMSServerAsCA(t, newTestKMSServerWithCA(t, caKey, tt.keySpec, tt.algorithm, tt.hash))
+			viper.Set("certificates.host.max_valid_until", "1h")
+			caPublic, err := ssh.NewPublicKey(&caKey.PublicKey)
+			require.NoError(t, err)
+
+			certText, err := GenerateCertificate(&CertificateRequest{CertType: "host", Hostnames: "example.com", Key: testPublicKey(t), ValidUntil: "10m"})
+			require.NoError(t, err)
+			assert.Equal(t, []string{"GetPublicKey", "Sign"}, client.operations)
+			host := parseTestCert(t, certText)
+			assert.Equal(t, uint32(ssh.HostCert), host.CertType)
+			assert.Equal(t, tt.format, host.Signature.Format)
+			assert.Equal(t, caPublic.Marshal(), host.SignatureKey.Marshal())
+			assert.NoError(t, (&ssh.CertChecker{}).CheckCert("example.com", host))
+
+			// KMSAuth is checked first, then the same ECDSA key signs the user certificate.
+			client.operations = nil
+			viper.Set("kmsauth.key_id", testAuthARN)
+			viper.Set("kmsauth.service_id", "ssh")
+			viper.Set("kmsauth.region", "us-east-2")
+			viper.Set("kmsauth.max_valid_until", "1h")
+			req := &CertificateRequest{CertType: "user", Username: "alice@example.com", Key: testPublicKey(t), ValidUntil: "10m"}
+			_, err = GenerateCertificate(req)
+			assert.ErrorContains(t, err, "KMSAuth token")
+			assert.Empty(t, client.operations)
+
+			req.KMSAuthToken = testKMSAuthToken
+			certText, err = GenerateCertificate(req)
+			require.NoError(t, err)
+			assert.Equal(t, []string{"Decrypt", "GetPublicKey", "Sign"}, client.operations)
+			user := parseTestCert(t, certText)
+			assert.Equal(t, tt.format, user.Signature.Format)
+			assert.NoError(t, (&ssh.CertChecker{}).CheckCert("alice@example.com", user))
+		})
+	}
+}
+
+// A KMS key that cannot sign SSH certificates is rejected before anything is signed.
+func TestKMSBackendRejectsUnsupportedKey(t *testing.T) {
+	resetConfig(t)
+	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	// secp256k1 is a KMS key spec that SSH has no signature algorithm for.
+	client := useKMSServerAsCA(t, newTestKMSServerWithCA(t, caKey, "ECC_SECG_P256K1", "ECDSA_SHA_256", crypto.SHA256))
+
+	_, err = GenerateCertificate(&CertificateRequest{CertType: "user", Username: "alice", Key: testPublicKey(t), ValidUntil: "10m"})
+	assert.ErrorContains(t, err, "Error to initialize KMS CA")
+	assert.ErrorContains(t, err, "ECC_SECG_P256K1")
+	assert.Equal(t, []string{"GetPublicKey"}, client.operations)
 }

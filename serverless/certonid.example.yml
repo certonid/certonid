@@ -1,4 +1,4 @@
-# For a non-exportable RSA KMS CA, replace the ca block with:
+# For a non-exportable RSA or ECDSA KMS CA, replace the ca block with:
 # ca:
 #   storage: aws_kms
 #   kms:

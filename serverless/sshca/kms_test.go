@@ -30,7 +30,14 @@ func newTestKMSServer(t *testing.T) *testKMSServer {
 	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
-	der, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	return newTestKMSServerWithCA(t, key, "RSA_2048", "RSASSA_PKCS1_V1_5_SHA_512", crypto.SHA512)
+}
+
+// newTestKMSServerWithCA serves a CA key of any kind. The key signs like KMS
+// does: PKCS#1 v1.5 for RSA, DER encoded for ECDSA.
+func newTestKMSServerWithCA(t *testing.T, key crypto.Signer, keySpec, algorithm string, hash crypto.Hash) *testKMSServer {
+	t.Helper()
+	der, err := x509.MarshalPKIXPublicKey(key.Public())
 	require.NoError(t, err)
 	client := &testKMSServer{}
 	client.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -70,15 +77,15 @@ func newTestKMSServer(t *testing.T) *testKMSServer {
 			out = map[string]any{
 				"KeyId":             testCAARN,
 				"PublicKey":         der,
-				"KeySpec":           "RSA_2048",
+				"KeySpec":           keySpec,
 				"KeyUsage":          "SIGN_VERIFY",
-				"SigningAlgorithms": []string{"RSASSA_PKCS1_V1_5_SHA_512"},
+				"SigningAlgorithms": []string{algorithm},
 			}
 		case "Sign":
-			if in.KeyID != testCAARN || in.MessageType != "DIGEST" || in.SigningAlgorithm != "RSASSA_PKCS1_V1_5_SHA_512" {
+			if in.KeyID != testCAARN || in.MessageType != "DIGEST" || in.SigningAlgorithm != algorithm || len(in.Message) != hash.Size() {
 				t.Error("incorrect KMS signing parameters")
 			}
-			signature, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA512, in.Message)
+			signature, err := key.Sign(rand.Reader, in.Message, hash)
 			if err != nil {
 				t.Error(err)
 				return

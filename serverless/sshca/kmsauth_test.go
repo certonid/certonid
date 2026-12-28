@@ -25,7 +25,11 @@ var testKMSAuthToken = base64.StdEncoding.EncodeToString([]byte("token"))
 // useTestKMSCA points the AWS SDK at a fake KMS and selects it as the CA backend.
 func useTestKMSCA(t *testing.T) *testKMSServer {
 	t.Helper()
-	client := newTestKMSServer(t)
+	return useKMSServerAsCA(t, newTestKMSServer(t))
+}
+
+func useKMSServerAsCA(t *testing.T, client *testKMSServer) *testKMSServer {
+	t.Helper()
 	t.Setenv("AWS_ENDPOINT_URL_KMS", client.server.URL)
 	t.Setenv("AWS_ACCESS_KEY_ID", "test")
 	t.Setenv("AWS_SECRET_ACCESS_KEY", "test")

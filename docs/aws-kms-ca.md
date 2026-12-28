@@ -1,6 +1,6 @@
 # AWS KMS SSH CA
 
-Certonid can use an AWS-generated RSA asymmetric KMS key without loading a CA
+Certonid can use an AWS-generated RSA or ECDSA asymmetric KMS key without loading a CA
 private key or passphrase. The default `ca.storage: file` backend remains
 available. The CLI and Lambda JSON request and response formats are unchanged.
 
@@ -22,11 +22,20 @@ The file path, encryption and passphrase settings are ignored in KMS mode.
 Aliases resolve to the actual key ARN from `GetPublicKey`. Signing uses that
 same key for the request.
 
-Use a `SIGN_VERIFY` key with `RSA_2048`, `RSA_3072` or `RSA_4096`. Certonid requires
-`RSASSA_PKCS1_V1_5_SHA_512`, passes the SSH library's SHA-512 digest to KMS with
-`MessageType=DIGEST`, and verifies the returned signature against the public key.
-Issued certificates use `rsa-sha2-512`, including when the subject key is Ed25519.
-RSA-PSS and other CA algorithms are outside this backend's scope.
+Use a `SIGN_VERIFY` key with one of these key specs. Certonid picks the signing
+algorithm from the key spec, there is no setting for it:
+
+| KMS key spec | KMS signing algorithm | SSH certificate signature |
+|---|---|---|
+| `RSA_2048`, `RSA_3072`, `RSA_4096` | `RSASSA_PKCS1_V1_5_SHA_512` | `rsa-sha2-512` |
+| `ECC_NIST_P256` | `ECDSA_SHA_256` | `ecdsa-sha2-nistp256` |
+| `ECC_NIST_P384` | `ECDSA_SHA_384` | `ecdsa-sha2-nistp384` |
+| `ECC_NIST_P521` | `ECDSA_SHA_512` | `ecdsa-sha2-nistp521` |
+
+Certonid passes the SSH library's digest to KMS with `MessageType=DIGEST` and
+verifies the returned signature against the public key. The CA key type does not
+restrict the subject key: an RSA CA can sign an Ed25519 user key, for example.
+RSA-PSS, `ECC_SECG_P256K1` and Ed25519 KMS keys are not supported.
 
 Grant the Lambda execution role these permissions on the CA key only:
 
@@ -53,6 +62,9 @@ Grant the Lambda execution role these permissions on the CA key only:
   ]
 }
 ```
+
+For an ECDSA key, replace the `kms:SigningAlgorithm` value with the algorithm
+from the table above, for example `ECDSA_SHA_256`.
 
 The key policy must permit those grants. Users do not need `Sign` on the CA key.
 
