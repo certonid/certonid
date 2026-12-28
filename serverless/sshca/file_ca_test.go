@@ -180,6 +180,15 @@ func TestFileBackendErrors(t *testing.T) {
 			want: "Error to decrypt passphrase for CA key",
 		},
 		{
+			name: "KMS passphrase cannot be decrypted",
+			config: func(t *testing.T) {
+				viper.Set("ca.path", writeCAFile(t, plainCAPEM(ca)))
+				viper.Set("ca.passphrase.encryption", "aws_kms")
+				viper.Set("ca.passphrase.content", "not base64!")
+			},
+			want: "Error to decrypt passphrase for CA key",
+		},
+		{
 			name: "CA file is not a private key",
 			config: func(t *testing.T) {
 				viper.Set("ca.path", writeCAFile(t, []byte("not a key")))

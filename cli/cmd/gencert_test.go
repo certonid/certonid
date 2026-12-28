@@ -377,6 +377,7 @@ func TestGencertValidation(t *testing.T) {
 		{name: "public key does not exist", args: []string{"gencert", "example", "-p", cli.path("~/missing.pub")}, want: "Error to read public key"},
 		{name: "no function name", args: []string{"gencert", "nofunction"}, want: "You need to provide AWS Lambda function name"},
 		{name: "unknown flag", args: []string{"gencert", "example", "--nope"}, want: "unknown flag"},
+		{name: "runner that is not implemented", args: []string{"gencert", "example", "--runner", "gcloud"}, want: "Runner gcloud is not implemented yet"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

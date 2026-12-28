@@ -10,8 +10,6 @@ import (
 type FailoverKmsauthSchema struct {
 	KeyID      string `mapstructure:"key_id"`
 	ServiceID  string `mapstructure:"service_id"`
-	Profile    string `mapstructure:"profile"`
-	Region     string `mapstructure:"region"`
 	ValidUntil string `mapstructure:"valid_until"`
 }
 

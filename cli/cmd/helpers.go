@@ -10,17 +10,10 @@ import (
 // exit ends the process. Tests replace it to observe exit codes.
 var exit = os.Exit
 
+// er logs a fatal error and ends the process.
 func er(msg interface{}) {
-	resError, ok := msg.(*error)
-
-	if ok {
-		log.Error().
-			Err(*resError).
-			Msg("Error")
-	} else {
-		log.Error().
-			Msgf("Error %+v", msg)
-	}
+	log.Error().
+		Msgf("Error %+v", msg)
 
 	exit(1)
 }

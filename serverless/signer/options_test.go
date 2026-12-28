@@ -1,8 +1,14 @@
 package signer
 
 import (
+	"crypto"
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"encoding/json"
+	"encoding/pem"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -272,4 +278,72 @@ func TestKMSRandomSourceFailure(t *testing.T) {
 		ValidUntil: time.Now().UTC().Add(10 * time.Minute),
 	})
 	assert.ErrorContains(t, err, "Error sign public key")
+}
+
+// The signature algorithm follows the type of the CA key.
+func TestCAKeyTypes(t *testing.T) {
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	_, ed25519Key, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	p256Key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	p384Key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	require.NoError(t, err)
+	p521Key, err := ecdsa.GenerateKey(elliptic.P521(), rand.Reader)
+	require.NoError(t, err)
+
+	tests := []struct {
+		name       string
+		key        crypto.PrivateKey
+		passphrase string
+		want       string
+	}{
+		{name: "RSA", key: rsaKey, want: ssh.KeyAlgoRSASHA512},
+		{name: "Ed25519", key: ed25519Key, want: ssh.KeyAlgoED25519},
+		{name: "Ed25519 with passphrase", key: ed25519Key, passphrase: "secret", want: ssh.KeyAlgoED25519},
+		{name: "ECDSA P-256", key: p256Key, want: ssh.KeyAlgoECDSA256},
+		{name: "ECDSA P-384", key: p384Key, want: ssh.KeyAlgoECDSA384},
+		{name: "ECDSA P-521", key: p521Key, want: ssh.KeyAlgoECDSA521},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resetSignerConfig(t)
+			var block *pem.Block
+			var err error
+			if tt.passphrase != "" {
+				block, err = ssh.MarshalPrivateKeyWithPassphrase(tt.key, "ca", []byte(tt.passphrase))
+			} else {
+				block, err = ssh.MarshalPrivateKey(tt.key, "ca")
+			}
+			require.NoError(t, err)
+			s, err := New(pem.EncodeToMemory(block), []byte(tt.passphrase))
+			require.NoError(t, err)
+
+			for _, certType := range []string{utils.UserCertType, utils.HostCertType} {
+				text, err := s.SignKey(&SignRequest{
+					CertType:   certType,
+					Username:   "alice",
+					Hostnames:  "example.com",
+					Key:        generateTestUserPubKey(t),
+					ValidUntil: time.Now().UTC().Add(10 * time.Minute),
+				})
+				require.NoError(t, err)
+				parsed, _, _, _, err := ssh.ParseAuthorizedKey([]byte(text))
+				require.NoError(t, err)
+				cert := parsed.(*ssh.Certificate)
+				assert.Equal(t, tt.want, cert.Signature.Format)
+
+				// The certificate verifies against the CA public key.
+				caSigner, err := ssh.NewSignerFromKey(tt.key)
+				require.NoError(t, err)
+				assert.Equal(t, caSigner.PublicKey().Marshal(), cert.SignatureKey.Marshal())
+				principal := "alice"
+				if certType == utils.HostCertType {
+					principal = "example.com"
+				}
+				assert.NoError(t, (&ssh.CertChecker{}).CheckCert(principal, cert))
+			}
+		})
+	}
 }

@@ -106,7 +106,7 @@ func TestKMSCertificate(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, caPublicKey.Marshal(), cert.SignatureKey.Marshal())
 	assert.Equal(t, uint32(ssh.UserCert), cert.CertType)
-	assert.Equal(t, ssh.SigAlgoRSASHA2512, cert.Signature.Format)
+	assert.Equal(t, ssh.KeyAlgoRSASHA512, cert.Signature.Format)
 
 	checker := ssh.CertChecker{}
 	assert.NoError(t, checker.CheckCert("alice@example.com", cert))

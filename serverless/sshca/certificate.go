@@ -25,100 +25,48 @@ type CertificateRequest struct {
 	KMSAuthToken string `json:"kmsauth_token"`
 }
 
-func getCAPassphrase() ([]byte, error) {
-	var (
-		err        error
-		passphrase []byte
-	)
-
-	encryptedPassphrase := viper.GetString("ca.passphrase.content")
-
-	log.Debug().
-		Str("encryptedPassphrase", encryptedPassphrase).
-		Msg("Decrypting encrypted passphrase")
-
-	switch strings.ToLower(viper.GetString("ca.passphrase.encryption")) {
+// decryptSecret decrypts a value with the method configured under the given
+// config key: <key>.encryption selects symmetric (default) or aws_kms, and
+// <key>.profile and <key>.region pick the AWS KMS client.
+func decryptSecret(configKey, encrypted string) ([]byte, error) {
+	switch strings.ToLower(viper.GetString(configKey + ".encryption")) {
 	case "aws_kms":
-		var (
-			profile string
-			region  string
-		)
-
-		if viper.IsSet("ca.passphrase.profile") {
-			profile = viper.GetString("ca.passphrase.profile")
-		}
-		if viper.IsSet("ca.passphrase.region") {
-			region = viper.GetString("ca.passphrase.region")
-		}
-		awsclient, err := awscloud.New(profile)
+		awsclient, err := awscloud.New(viper.GetString(configKey + ".profile"))
 		if err != nil {
-			return []byte{}, err
+			return nil, err
 		}
-
-		kmsClient := awsclient.KmsClient(region)
-		passphrase, err = kmsClient.KmsDecryptText(encryptedPassphrase)
+		return awsclient.KmsClient(viper.GetString(configKey + ".region")).KmsDecryptText(encrypted)
 	default: // symmetric
-		passphrase, err = utils.SymmetricDecrypt(encryptedPassphrase)
+		return utils.SymmetricDecrypt(encrypted)
 	}
+}
+
+func getCAPassphrase() ([]byte, error) {
+	passphrase, err := decryptSecret("ca.passphrase", viper.GetString("ca.passphrase.content"))
 
 	log.Debug().
 		Err(err).
 		Str("type", viper.GetString("ca.passphrase.encryption")).
-		Str("encrypted_passphrase", encryptedPassphrase).
 		Msg("Decrypted encrypted passphrase")
 
 	return passphrase, err
 }
 
 func decryptCAContent(data []byte) ([]byte, error) {
-	var (
-		decryptedErr     error
-		decryptedContent []byte
-	)
-
 	// file is not encrypted
 	if !viper.IsSet("ca.encrypted") {
 		log.Debug().Msg("CA key is not encrypted")
 		return data, nil
 	}
 
-	encryptedContent := string(data)
+	decrypted, err := decryptSecret("ca.encrypted", string(data))
 
 	log.Debug().
-		Str("encrypted_content", encryptedContent).
-		Msg("Decrypting encrypted CA key")
-
-	switch strings.ToLower(viper.GetString("ca.encrypted.encryption")) {
-	case "aws_kms":
-		var (
-			profile string
-			region  string
-		)
-
-		if viper.IsSet("ca.encrypted.profile") {
-			profile = viper.GetString("ca.encrypted.profile")
-		}
-		if viper.IsSet("ca.encrypted.region") {
-			region = viper.GetString("ca.encrypted.region")
-		}
-		awsclient, err := awscloud.New(profile)
-		if err != nil {
-			return []byte{}, err
-		}
-
-		kmsClient := awsclient.KmsClient(region)
-		decryptedContent, decryptedErr = kmsClient.KmsDecryptText(encryptedContent)
-	default: // symmetric
-		decryptedContent, decryptedErr = utils.SymmetricDecrypt(encryptedContent)
-	}
-
-	log.Debug().
-		Err(decryptedErr).
+		Err(err).
 		Str("type", viper.GetString("ca.encrypted.encryption")).
-		Str("encrypted_content", encryptedContent).
 		Msg("Decrypted encrypted CA key")
 
-	return decryptedContent, decryptedErr
+	return decrypted, err
 }
 
 func getCAFromStorage() ([]byte, error) {

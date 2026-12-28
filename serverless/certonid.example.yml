@@ -7,6 +7,8 @@
 # key_id is required. region/profile can use normal AWS SDK defaults.
 # File/passphrase settings are unused in this mode. See docs/aws-kms-ca.md.
 
+# The CA key file can be an RSA, Ed25519 or ECDSA key. Certificates are signed
+# with the algorithm of that key type (rsa-sha2-512 for RSA).
 ca:
   storage: file
   path: ca.pem

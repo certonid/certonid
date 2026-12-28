@@ -1,10 +1,6 @@
 package cmd
 
 import (
-	"strings"
-
-	"github.com/certonid/certonid/adapters/awscloud"
-	"github.com/certonid/certonid/utils"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
 )
@@ -21,24 +17,7 @@ var (
 		Long:  `Encrypt text with symmetric or kms encryption`,
 		Args:  cobra.MinimumNArgs(1),
 		Run: func(cmd *cobra.Command, args []string) {
-			var (
-				err     error
-				encText string
-			)
-
-			switch strings.ToLower(encrstrType) {
-			case "aws_kms":
-				// A separate name keeps the KMS call below assigning the outer err.
-				awsclient, awsErr := awscloud.New(encrstrAwsKmsProfile)
-				if awsErr != nil {
-					er(awsErr)
-				}
-				kmsClient := awsclient.KmsClient(encrstrAwsKmsRegion)
-				encText, err = kmsClient.KmsEncryptText(encrstrAwsKmsKeyID, []byte(args[0]))
-			default: // symmetric
-				encText, err = utils.SymmetricEncrypt([]byte(args[0]))
-			}
-
+			encText, err := encryptData(encrstrType, encrstrAwsKmsKeyID, encrstrAwsKmsProfile, encrstrAwsKmsRegion, []byte(args[0]))
 			if err != nil {
 				er(err)
 			}
@@ -52,7 +31,7 @@ var (
 
 func init() {
 	rootCmd.AddCommand(encrstrCmd)
-	encrstrCmd.Flags().StringVarP(&encrstrType, "type", "t", "symmetric", "Encryption type (symmetric, aws_kms, gcloud_kms)")
+	encrstrCmd.Flags().StringVarP(&encrstrType, "type", "t", "symmetric", "Encryption type (symmetric, aws_kms)")
 	encrstrCmd.Flags().StringVar(&encrstrAwsKmsKeyID, "aws-kms-key-id", "", "AWS KMS Key ID")
 	encrstrCmd.Flags().StringVar(&encrstrAwsKmsProfile, "aws-kms-profile", "", "AWS KMS Profile")
 	encrstrCmd.Flags().StringVar(&encrstrAwsKmsRegion, "aws-kms-region", "", "AWS KMS Region")

@@ -203,13 +203,12 @@ func (s *KeySigner) signPublicKey(req *SignRequest) (*ssh.Certificate, error) {
 	setCriticalOptions(cert, req)
 	// extensions
 	setExtensions(cert, req)
-	// use rsa-sha2-512 for sign keys
-	sshAlgorithmSigner, err := newAlgorithmSignerFromSigner(s.ca, ssh.SigAlgoRSASHA2512)
+	certSigner, err := s.certificateSigner()
 	if err != nil {
 		log.Error().
 			Err(err).
-			Msg("Error to initialize rsa-sha2-512 signer")
-		return nil, fmt.Errorf("Error to initialize rsa-sha2-512 signer: %w", err)
+			Msg("Error to initialize CA signer")
+		return nil, fmt.Errorf("Error to initialize CA signer: %w", err)
 	}
 	// sign client key
 	certReader, err := certRandomReader()
@@ -217,7 +216,7 @@ func (s *KeySigner) signPublicKey(req *SignRequest) (*ssh.Certificate, error) {
 		return nil, fmt.Errorf("Error to initialize random reader: %w", err)
 	}
 
-	if err := cert.SignCert(certReader, sshAlgorithmSigner); err != nil {
+	if err := cert.SignCert(certReader, certSigner); err != nil {
 		return nil, fmt.Errorf("Error sign public key: %w", err)
 	}
 
@@ -229,6 +228,16 @@ func (s *KeySigner) signPublicKey(req *SignRequest) (*ssh.Certificate, error) {
 		Msg("Successfully issued cert")
 
 	return cert, nil
+}
+
+// certificateSigner picks the signature algorithm from the CA key type. An RSA
+// CA signs with rsa-sha2-512, never with the legacy SHA-1 ssh-rsa. Ed25519 and
+// ECDSA keys each have a single algorithm, so they sign as they are.
+func (s *KeySigner) certificateSigner() (ssh.Signer, error) {
+	if s.ca.PublicKey().Type() != ssh.KeyAlgoRSA {
+		return s.ca, nil
+	}
+	return newAlgorithmSignerFromSigner(s.ca, ssh.KeyAlgoRSASHA512)
 }
 
 // SignKey sign user key and return certificate as string
