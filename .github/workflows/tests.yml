@@ -1,0 +1,40 @@
+name: "Tests"
+
+# Pushes are tested by build-and-release.yml. This covers pull requests,
+# including those from forks, with a read-only token and no secrets.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  GO_VERSION: 1.27.1
+
+jobs:
+  tests:
+    name: "Tests"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: |
+            cli/go.sum
+            serverless/go.sum
+
+      - name: Tests
+        run: |
+          go work init
+          go work use ./adapters ./proto ./cli ./serverless ./utils ./kmsauth
+          go test ./adapters/... ./proto/... ./cli/... ./serverless/... ./utils/... ./kmsauth/...

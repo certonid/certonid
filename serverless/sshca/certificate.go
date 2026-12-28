@@ -229,13 +229,22 @@ func GenerateCertificateWithContext(ctx context.Context, req *CertificateRequest
 	}
 
 	// Authenticate before the CA is loaded or contacted.
-	if req.CertType != utils.HostCertType && viper.IsSet("kmsauth.key_id") && viper.IsSet("kmsauth.service_id") && viper.IsSet("kmsauth.region") {
-		if len(req.KMSAuthToken) == 0 {
-			return "", fmt.Errorf("Need to provide KMSAuth token to get certificate")
+	if req.CertType != utils.HostCertType {
+		if err = validateKMSAuthConfig(); err != nil {
+			log.Error().
+				Err(err).
+				Msg("Invalid KMSAuth configuration")
+			return "", err
 		}
 
-		if err = validateKMSAuthToken(req.KMSAuthToken, req.Username); err != nil {
-			return "", fmt.Errorf("Error to validate kmsauth token: %w", err)
+		if usesKMSAuth() {
+			if len(req.KMSAuthToken) == 0 {
+				return "", fmt.Errorf("Need to provide KMSAuth token to get certificate")
+			}
+
+			if err = validateKMSAuthToken(req.KMSAuthToken, req.Username); err != nil {
+				return "", fmt.Errorf("Error to validate kmsauth token: %w", err)
+			}
 		}
 	}
 
@@ -259,6 +268,26 @@ func GenerateCertificateWithContext(ctx context.Context, req *CertificateRequest
 	}
 
 	return cert, nil
+}
+
+// usesKMSAuth reports whether user certificates require a KMSAuth token.
+// kmsauth.region is optional: without it the AWS SDK default region is used.
+func usesKMSAuth() bool {
+	return viper.IsSet("kmsauth.key_id") || viper.IsSet("kmsauth.service_id")
+}
+
+// validateKMSAuthConfig rejects a kmsauth block that has only one of key_id and
+// service_id, so an incomplete config cannot silently turn authentication off.
+func validateKMSAuthConfig() error {
+	if !usesKMSAuth() {
+		return nil
+	}
+	for _, key := range []string{"kmsauth.key_id", "kmsauth.service_id"} {
+		if strings.TrimSpace(viper.GetString(key)) == "" {
+			return fmt.Errorf("%s is required when KMSAuth is configured", key)
+		}
+	}
+	return nil
 }
 
 func usesKMSCA() bool {
