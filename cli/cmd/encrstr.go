@@ -28,9 +28,10 @@ var (
 
 			switch strings.ToLower(encrstrType) {
 			case "aws_kms":
-				awsclient, err := awscloud.New(encrstrAwsKmsProfile)
-				if err != nil {
-					er(err)
+				// A separate name keeps the KMS call below assigning the outer err.
+				awsclient, awsErr := awscloud.New(encrstrAwsKmsProfile)
+				if awsErr != nil {
+					er(awsErr)
 				}
 				kmsClient := awsclient.KmsClient(encrstrAwsKmsRegion)
 				encText, err = kmsClient.KmsEncryptText(encrstrAwsKmsKeyID, []byte(args[0]))

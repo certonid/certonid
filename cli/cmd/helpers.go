@@ -7,6 +7,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// exit ends the process. Tests replace it to observe exit codes.
+var exit = os.Exit
+
 func er(msg interface{}) {
 	resError, ok := msg.(*error)
 
@@ -19,7 +22,7 @@ func er(msg interface{}) {
 			Msgf("Error %+v", msg)
 	}
 
-	os.Exit(1)
+	exit(1)
 }
 
 func showHelp(cmd *cobra.Command, args []string) error {

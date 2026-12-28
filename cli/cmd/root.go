@@ -91,7 +91,7 @@ func initConfig() {
 		home, err := homedir.Dir()
 		if err != nil {
 			fmt.Println(err)
-			os.Exit(1)
+			exit(1)
 		}
 
 		viper.AddConfigPath(home)
@@ -104,7 +104,7 @@ func initConfig() {
 			log.Error().
 				Err(err).
 				Msg("Fatal error in config file")
-			os.Exit(1)
+			exit(1)
 		}
 
 	}
@@ -117,6 +117,6 @@ func Execute() {
 		log.Error().
 			Err(err).
 			Msg("Execute error")
-		os.Exit(1)
+		exit(1)
 	}
 }

@@ -14,6 +14,7 @@ const (
 	genCertSufix         = "cert.pub"
 	genKmsAuthFileSufix  = "kmsauth.json"
 	genDefaultValidUntil = "30m" // default 30 min
+	genDefaultTimeout    = 10    // default 10 seconds
 )
 
 func genValidateOptions() {
@@ -43,10 +44,10 @@ func genValidateOptions() {
 	}
 	if genCertTimeout <= 0 && hasConfigKey {
 		genCertTimeout = viper.GetInt(fmt.Sprintf("%s.timeout", keyPrefix))
-
-		if genCertTimeout <= 0 {
-			genCertTimeout = 10 // 10 seconds default timeout
-		}
+	}
+	// Defaults also apply when everything is passed as flags, without a config key.
+	if genCertTimeout <= 0 {
+		genCertTimeout = genDefaultTimeout
 	}
 
 	if len(genCertPath) == 0 && hasConfigKey {
@@ -83,10 +84,9 @@ func genValidateOptions() {
 
 	if len(genValidUntil) == 0 && hasConfigKey {
 		genValidUntil = viper.GetString(fmt.Sprintf("%s.valid_until", keyPrefix))
-
-		if len(genValidUntil) == 0 {
-			genValidUntil = genDefaultValidUntil
-		}
+	}
+	if len(genValidUntil) == 0 {
+		genValidUntil = genDefaultValidUntil
 	}
 
 	if len(genAddToSSHAgent) == 0 && hasConfigKey {
@@ -140,10 +140,9 @@ func genValidateOptions() {
 	}
 	if len(genKMSAuthTokenValidUntil) == 0 && hasConfigKey {
 		genKMSAuthTokenValidUntil = viper.GetString(fmt.Sprintf("%s.aws.kmsauth.valid_until", keyPrefix))
-
-		if len(genKMSAuthTokenValidUntil) == 0 {
-			genKMSAuthTokenValidUntil = genDefaultValidUntil
-		}
+	}
+	if len(genKMSAuthTokenValidUntil) == 0 {
+		genKMSAuthTokenValidUntil = genDefaultValidUntil
 	}
 
 	if hasConfigKey {

@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -23,9 +24,8 @@ func genParseCertificate(bytes []byte) (*ssh.Certificate, error) {
 	cert, ok := k.(*ssh.Certificate)
 	if !ok {
 		log.Warn().
-			Err(err).
 			Msg("Bytes do not correspond to an ssh certificate")
-		return nil, fmt.Errorf("Bytes do not correspond to an ssh certificate: %w", err)
+		return nil, errors.New("Bytes do not correspond to an ssh certificate")
 	}
 
 	return cert, nil

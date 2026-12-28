@@ -42,7 +42,8 @@ func GenerateAwsKMSAuthToken(kmsAuthKeyID, kmsAuthServiceID, kmsAuthTokenValidUn
 		kmsClient,
 	)
 
-	encryptedToken, err := tg.GetEncryptedToken(skipCache)
+	// Without a cache file (no key name and no --kmsauth-cache-path) the token is not cached.
+	encryptedToken, err := tg.GetEncryptedToken(skipCache || len(genKMSAuthCachePath) == 0)
 
 	if err != nil {
 		return "", fmt.Errorf("Error to generate kmsauth token: %w", err)

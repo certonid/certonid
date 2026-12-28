@@ -27,9 +27,10 @@ var (
 
 			switch strings.ToLower(decrstrType) {
 			case "aws_kms":
-				awsclient, err := awscloud.New(decrstrAwsKmsProfile)
-				if err != nil {
-					er(err)
+				// A separate name keeps the KMS call below assigning the outer err.
+				awsclient, awsErr := awscloud.New(decrstrAwsKmsProfile)
+				if awsErr != nil {
+					er(awsErr)
 				}
 
 				kmsClient := awsclient.KmsClient(decrstrAwsKmsRegion)

@@ -70,7 +70,7 @@ var (
 			if !genSkipCertCache && isFresh {
 				genPostScripts(cachedCert)
 				// exit from program
-				os.Exit(0)
+				exit(0)
 			}
 
 			log.Info().

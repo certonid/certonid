@@ -78,7 +78,7 @@ func genAddCertToAgent(cert *ssh.Certificate) error {
 			Err(privateKeyErr).
 			Str("filename", expandedPrivateKey).
 			Msg("Could not parse private key")
-		return fmt.Errorf("Could not parse private key: %w", err)
+		return fmt.Errorf("Could not parse private key: %w", privateKeyErr)
 	}
 
 	agentAuthSock := os.Getenv("SSH_AUTH_SOCK")

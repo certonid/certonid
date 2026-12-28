@@ -11,7 +11,7 @@ import (
 )
 
 func genCertFromAws(awsProfile, awsRegion, awsFuncName string, keyData []byte, kmsauthToken string, timeout int) ([]byte, error) {
-	if len(genAwsFuncName) == 0 {
+	if len(awsFuncName) == 0 {
 		return []byte{}, errors.New("You need to provide AWS Lambda function name")
 	}
 
